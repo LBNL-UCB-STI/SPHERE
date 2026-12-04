@@ -30,6 +30,22 @@ sfba_lookup <- setNames(sfba_names, sfba_fips)
 # State FIPS
 ca_fips <- "06"
 
+# All 58 California counties (FIPS -> name). Used for nearest-county imputation
+# (neighbours outside the SFBA) and to match datasets that give county names.
+ca_county_names <- setNames(
+  c("Alameda", "Alpine", "Amador", "Butte", "Calaveras", "Colusa", "Contra Costa",
+    "Del Norte", "El Dorado", "Fresno", "Glenn", "Humboldt", "Imperial", "Inyo",
+    "Kern", "Kings", "Lake", "Lassen", "Los Angeles", "Madera", "Marin", "Mariposa",
+    "Mendocino", "Merced", "Modoc", "Mono", "Monterey", "Napa", "Nevada", "Orange",
+    "Placer", "Plumas", "Riverside", "Sacramento", "San Benito", "San Bernardino",
+    "San Diego", "San Francisco", "San Joaquin", "San Luis Obispo", "San Mateo",
+    "Santa Barbara", "Santa Clara", "Santa Cruz", "Shasta", "Sierra", "Siskiyou",
+    "Solano", "Sonoma", "Stanislaus", "Sutter", "Tehama", "Trinity", "Tulare",
+    "Tuolumne", "Ventura", "Yolo", "Yuba"),
+  paste0(ca_fips, sprintf("%03d", seq(1, 115, by = 2))))
+stopifnot("sfba_lookup must agree with ca_county_names" =
+            identical(unname(ca_county_names[sfba_fips]), sfba_names))
+
 # -----------------------------------------------------------------------------
 # Analysis geography
 # -----------------------------------------------------------------------------
@@ -69,7 +85,8 @@ sfba_blocks_file <- sprintf(
   tiger_year, tiger_year)
 
 # California county centroids (all 58), for nearest-county imputation.
-# Built once from TIGER/Line with tigris by load_ca_county_centroids() (R/geo.R).
+# Built once from the TIGER/Line California tract file by
+# load_ca_county_centroids() (R/geo.R).
 ca_county_centroid_file <- sprintf("data/raw/census_boundaries/ca_county_centroids_%d.csv", tiger_year)
 
 # Old scripts only (see load_legacy_tracts() in R/geo.R)

@@ -21,7 +21,7 @@ breathe-hia/
 │   ├── geo.R                   # census geography, county centroids / neighbours
 │   └── outcomes.R              # check_outcome(), impute_nearest()
 ├── scripts/
-│   ├── 00_geography/           # prepare_sfba_blocks.R (add your existing script here)
+│   ├── 00_geography/           # prepare_sfba_blocks.R (boundary GeoPackage, run once)
 │   ├── 01_population/          # SEER 0-17 population (ALRI denominator)
 │   ├── 02_baseline_outcomes/   # 7 cleaning scripts + combine_baseline_outcomes.R
 │   ├── 03_exposure/            # prepare_exposure_population.R
@@ -50,9 +50,10 @@ breathe-hia/
 | 5 | `Rscript scripts/04_hia/hia_person.R port_elec [prep folder]` | `results/port_elec/hia_<geo>_<timestamp>/` |
 
 Steps 1–3 are shared by all projects; steps 4–5 are run per project. Step 1
-must come before the ALRI cleaning script. The first time `config.R` needs
-California county centroids (IHD and CHIS imputation), `tigris` downloads the
-counties once and saves `data/raw/census_boundaries/ca_county_centroids_2019.csv`.
+must come before the ALRI cleaning script. The first time the IHD or CHIS
+script needs California county centroids (nearest-county imputation), they are
+built from the California tract file downloaded in step 0 and saved as
+`data/raw/census_boundaries/ca_county_centroids_2019.csv`.
 
 ## Raw inputs
 
@@ -64,8 +65,7 @@ Not in git. Place these in `data/raw/` (names as expected by the scripts):
 - `IHME_USA_LUNG_CANCER_COUNTY_RACE_ETHNICITY_2000_2019_MX_2019_{BOTH,FEMALE,MALE}_Y2025M06D15.csv` — IHME lung cancer
 - CDC WONDER IHD exports (all California counties):
   `ihd_mortality_state_2019_CDC_{age,age_sex,age_sex_race,age_sex_hisp}.csv`,
-  `ihd_mortality_county_2019_CDC_{all_ages,age,age_sex,age_sex_hisp}.csv`,
-  `ihd_mortality_county_2019_CDC.csv` (age × sex × race × Hispanic origin)
+  `ihd_mortality_county_2019_CDC_{age,age_sex,age_sex_race,age_sex_hisp}.csv`
 - `ALRI_2019_CS3044.csv` — HCAI custom request (restricted)
 - `IHME_GBD_2019_asthma.csv` — GBD asthma incidence
 - CHIS current asthma prevalence is downloaded by its script (CKAN API).
@@ -79,8 +79,12 @@ Not in git. Place these in `data/raw/` (names as expected by the scripts):
   (`baseline`, `BF-06EP`, ...)
 
 **Census boundaries** (`data/raw/census_boundaries/tiger_line_shapefiles/2019/`)
-- `tl_2019_06_sfbablock10.gpkg`, from `prepare_sfba_blocks.R`. Alternatively
-  set `geo_source <- "tigris"` in `config.R` to download boundaries instead.
+- Nothing to add by hand. `prepare_sfba_blocks.R` downloads the TIGER/Line 2019
+  California block, block-group and tract files (once; the zips are kept in
+  this folder; counties are built from tracts) and writes `tl_2019_06_sfbablock10.gpkg`
+  with the layers `blocks`, `block_groups`, `tracts`, `counties` and their
+  water-erased `*_map` versions. Alternatively set `geo_source <- "tigris"` in
+  `config.R` to skip this script and download boundaries on first use.
 
 ## Adding a project
 

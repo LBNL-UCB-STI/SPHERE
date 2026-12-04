@@ -55,6 +55,22 @@ geo_parent <- function(geoid, level) {
   x[substr(x$GEOID, 1, 5) %in% sfba_fips, ]
 }
 
+# Counties from tracts: tracts nest exactly in counties, so dissolving them by
+# county gives the county polygons without TIGER/Line's national county file.
+.dissolve_counties <- function(tr) {
+  tr   <- .std_geo(tr)
+  fips <- substr(tr$GEOID, 1, 5)
+  geom <- sf::st_geometry(sf::st_transform(tr, 3310))
+  ids  <- sort(unique(fips))
+  out  <- sf::st_sf(
+    GEOID  = ids,
+    ALAND  = as.numeric(tapply(as.numeric(tr$ALAND),  fips, sum)[ids]),
+    AWATER = as.numeric(tapply(as.numeric(tr$AWATER), fips, sum)[ids]),
+    geometry = do.call(c, lapply(split(geom, fips)[ids], sf::st_union))
+  )
+  sf::st_transform(out, sf::st_crs(tr))
+}
+
 # Boundaries for one level, cached for the session. All TIGER/Line, tiger_year.
 #   level: "county", "tract", "block_group" or "block"
 #   map:   FALSE = exact, unclipped polygons (water included) — for assigning
@@ -69,7 +85,7 @@ load_sfba_geo <- function(level, map = FALSE) {
         stop("install.packages('tigris'), or set geo_source <- \"local\" in config.R.")
       options(tigris_use_cache = TRUE)
       raw <- switch(level,
-                    county      = tigris::counties("CA", year = tiger_year),
+                    county      = .dissolve_counties(tigris::tracts("CA", sfba_fips_3, year = tiger_year)),
                     tract       = tigris::tracts("CA", sfba_fips_3, year = tiger_year),
                     block_group = tigris::block_groups("CA", sfba_fips_3, year = tiger_year),
                     block       = do.call(rbind, lapply(sfba_fips_3, function(cty)
@@ -157,23 +173,39 @@ load_legacy_tracts <- function() sf::st_read(legacy_tract_file, quiet = TRUE)
 # Used to impute suppressed county rates from the nearest counties (see
 # impute_nearest() in R/outcomes.R). All 58 California counties, not just the
 # SFBA, so SFBA counties on the edge of the region get their true neighbours.
-# Centroids are polygon centroids in California Albers (EPSG 3310, metres),
-# from TIGER/Line counties for tiger_year. Downloaded once with tigris and
-# saved to ca_county_centroid_file (config.R); read from that file afterwards.
+# County polygons are built by dissolving the TIGER/Line tiger_year California
+# tract file by county (tracts nest exactly in counties), so no national county
+# file is needed; centroids are in California Albers (EPSG 3310, metres). The
+# tract file is the one prepare_sfba_blocks.R downloads; if it is not there,
+# tigris downloads it. Built once and saved to ca_county_centroid_file
+# (config.R); read from that file afterwards. Names from ca_county_names.
 load_ca_county_centroids <- function() {
   if (!is.null(.geo_cache[["ca_county_centroids"]])) return(.geo_cache[["ca_county_centroids"]])
   if (file.exists(ca_county_centroid_file)) {
     x <- utils::read.csv(ca_county_centroid_file, colClasses = c(geoid = "character"))
   } else {
-    if (!requireNamespace("tigris", quietly = TRUE))
-      stop("install.packages('tigris') to build ", ca_county_centroid_file, " (needed once).")
-    options(tigris_use_cache = TRUE)
-    cty <- tigris::counties("CA", year = tiger_year, cb = FALSE)
-    names(cty)[names(cty) %in% c("GEOID10", "GEOID20")] <- "GEOID"
-    xy  <- sf::st_coordinates(sf::st_centroid(sf::st_geometry(sf::st_transform(cty, 3310))))
-    x   <- data.frame(geoid = as.character(cty$GEOID), name = cty$NAME,
-                      x_m = xy[, 1], y_m = xy[, 2])
-    x   <- x[order(x$geoid), ]
+    zip_file <- file.path(dirname(sfba_blocks_file),
+                          sprintf("tl_%d_%s_tract.zip", tiger_year, ca_fips))
+    tr <- if (file.exists(zip_file)) {
+      utils::unzip(zip_file, exdir = dirname(zip_file))
+      sf::st_read(sub("\\.zip$", ".shp", zip_file), quiet = TRUE)
+    } else {
+      if (!requireNamespace("tigris", quietly = TRUE))
+        stop("Run prepare_sfba_blocks.R (downloads the California tract file), ",
+             "or install.packages('tigris').")
+      options(tigris_use_cache = TRUE)
+      tigris::tracts(ca_fips, year = tiger_year)
+    }
+    names(tr)[names(tr) %in% c("GEOID10", "GEOID20")] <- "GEOID"
+    cty_fips <- substr(as.character(tr$GEOID), 1, 5)
+    geom     <- sf::st_geometry(sf::st_transform(tr, 3310))
+    cty      <- do.call(c, lapply(split(geom, cty_fips), sf::st_union))
+    xy       <- sf::st_coordinates(sf::st_centroid(cty))
+    ids      <- sort(unique(cty_fips))
+    x <- data.frame(geoid = ids, name = unname(ca_county_names[ids]),
+                    x_m = xy[, 1], y_m = xy[, 2])
+    if (anyNA(x$name)) stop("County FIPS codes not in ca_county_names (config.R): ",
+                            paste(x$geoid[is.na(x$name)], collapse = ", "))
     dir.create(dirname(ca_county_centroid_file), recursive = TRUE, showWarnings = FALSE)
     utils::write.csv(x, ca_county_centroid_file, row.names = FALSE)
     message("Saved California county centroids: ", ca_county_centroid_file)

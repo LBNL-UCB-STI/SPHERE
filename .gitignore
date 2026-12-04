@@ -1,5 +1,5 @@
-# ---- Data and results: never committed ---------------------------------------
-# Raw inputs include restricted data (CDC WONDER counts, HCAI custom request
+# ---- Data and results: don't commit ---------------------------------------
+# Raw inputs include large datasets and restricted data (CDC WONDER counts, HCAI custom request
 # CS3044, ActivitySim population). Keep only the folder structure (.gitkeep).
 data/raw/**
 !data/raw/**/

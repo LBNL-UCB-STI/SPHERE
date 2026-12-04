@@ -102,7 +102,7 @@ files <- tribble(
   "ihd_mortality_county_2019_CDC_age.csv",            "county", "total",
   "ihd_mortality_county_2019_CDC_age_sex.csv",        "county", "total",
   "ihd_mortality_county_2019_CDC_age_sex_hisp.csv",   "county", "hispanic",
-  "ihd_mortality_county_2019_CDC.csv",                "county", "non_hispanic"
+  "ihd_mortality_county_2019_CDC_age_sex_race.csv",   "county", "non_hispanic"
 )
 stopifnot("files$role must be total, hispanic or non_hispanic" =
             all(files$role %in% c("total", "hispanic", "non_hispanic")))
@@ -112,7 +112,7 @@ yr      <- "2019"
 
 supp_lo          <- 1    # WONDER suppresses sub-national counts of 1-9
 supp_hi          <- 9
-unreliable_below <- 20   # WONDER flags rates on < 20 deaths as unreliable
+unreliable_below <- 20   # WONDER flags rates based on < 20 deaths as unreliable
 ns_warn_share    <- 0.02 # warn if "Not Stated" deaths could exceed this share
 
 hisp_ns <- "Not Stated"              # WONDER Hispanic Origin values
