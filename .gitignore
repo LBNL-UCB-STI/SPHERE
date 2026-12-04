@@ -1,0 +1,31 @@
+# ---- Data and results: never committed ---------------------------------------
+# Raw inputs include restricted data (CDC WONDER counts, HCAI custom request
+# CS3044, ActivitySim population). Keep only the folder structure (.gitkeep).
+data/raw/**
+!data/raw/**/
+!data/raw/**/.gitkeep
+
+data/processed/**
+!data/processed/**/
+!data/processed/**/.gitkeep
+
+results/**
+!results/**/
+!results/**/.gitkeep
+
+# ---- R / RStudio -------------------------------------------------------------
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+*.Rcheck/
+
+# renv: commit renv.lock and renv/activate.R, not the library
+renv/library/
+renv/local/
+renv/staging/
+
+# ---- OS / editors ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.swp
