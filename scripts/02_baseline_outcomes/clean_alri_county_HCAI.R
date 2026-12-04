@@ -18,15 +18,23 @@
 #   denominator: it counts toward Total but gets no rate of its own. Visits of
 #   unknown sex count toward Both only.
 #
-# Suppression: HCAI reports counts of 1-10 as "<11". They are counted as
-#   supp_value (default 10, the upper bound) for the rate; the CI uses 1 for
-#   the lower limit and 10 for the upper.
+# Suppression: HCAI reports counts of 1-10 as "<11". Each suppressed cell is
+#   treated as a Poisson count with mean supp_lambda (5.5, the midpoint of
+#   1-10) truncated to 1-10: mean 5.36, variance 4.49. This builds in what is
+#   known (the count is 1-10) and Poisson variation, as the 1-9 limit does in
+#   clean_ihd_mortality_CDC.R.
+# Rows (county x sex x race) sum ED visits and hospitalizations across cells:
+#   count    = sum of observed counts and suppressed-cell means
+#   variance = sum of observed counts (Poisson) and suppressed-cell variances
 # q_flag (pipeline-wide convention, as in clean_ihd_mortality_CDC.R):
 #   0 = reliable
-#   1 = includes suppressed counts and the minimum possible count is < 20
+#   1 = includes suppressed cells and the minimum possible count (each "<11"
+#       cell = 1) is < 20
 #   2 = fewer than 20 visits — use with caution
 #   3 = no population denominator
-# CI: exact Poisson limits for the count, divided by the population.
+# CI: rows with no suppressed cells: exact Poisson CI for the count, divided by
+#   the population. Rows with suppressed cells: log-scale CI from the summed
+#   variance, rate x exp(+/- 1.96 x SD / count), as in clean_ihd_mortality_CDC.R.
 #
 # Output: data/processed/alri_county_2019_HCAI.csv (rates only, no counts)
 #   Checked with check_outcome() (config.R) before writing.
@@ -43,7 +51,7 @@ out_file <- "data/processed/alri_county_2019_HCAI.csv"
 supp_label       <- "<11"
 supp_lo          <- 1
 supp_hi          <- 10
-supp_value       <- 10    # count used for the rate when suppressed
+supp_lambda      <- (supp_lo + supp_hi) / 2   # Poisson mean before truncation to 1-10
 unreliable_below <- 20
 
 # HCAI Race -> race_labels (config.R). "Other" is kept for Total only.
@@ -58,6 +66,17 @@ hcai_sex_map <- c("Male" = "Male", "Female" = "Female")   # anything else: Both 
 
 pois_lo <- function(x) if_else(x > 0, qchisq(0.025, 2 * x) / 2, 0)
 pois_hi <- function(x) qchisq(0.975, 2 * (x + 1)) / 2
+
+# Mean and variance of a Poisson(lambda) count truncated to [lo, hi]
+trunc_pois <- function(lambda, lo, hi) {
+  k <- lo:hi
+  p <- dpois(k, lambda); p <- p / sum(p)
+  m <- sum(k * p)
+  c(mean = m, var = sum((k - m)^2 * p))
+}
+supp_tp <- trunc_pois(supp_lambda, supp_lo, supp_hi)
+message(sprintf("Suppressed cell: Poisson(%.1f) truncated to %d-%d -> mean %.2f, variance %.2f",
+                supp_lambda, supp_lo, supp_hi, supp_tp[["mean"]], supp_tp[["var"]]))
 
 # =============================================================================
 # A. Read and recode
@@ -79,11 +98,13 @@ cases <- raw |>
     sex_grp  = coalesce(unname(hcai_sex_map[Sex]), "Unknown"),
     race_grp = unname(hcai_race_map[Race]),
     supp     = `Number of Cases` == supp_label,
-    n_pt     = if_else(supp, supp_value, as.numeric(`Number of Cases`)),
-    n_min    = if_else(supp, supp_lo,    as.numeric(`Number of Cases`)),
-    n_max    = if_else(supp, supp_hi,    as.numeric(`Number of Cases`))
+    n_obs    = suppressWarnings(parse_number(`Number of Cases`)),   # allows "1,234"
+    n_pt     = if_else(supp, supp_tp[["mean"]], n_obs),
+    n_var    = if_else(supp, supp_tp[["var"]],  n_obs),               # observed: Poisson
+    n_min    = if_else(supp, supp_lo,          n_obs)
   )
 if (anyNA(cases$n_pt)) stop("Non-numeric case counts other than '", supp_label, "'.")
+cases <- cases |> select(-n_obs) |> mutate(n_supp = as.integer(supp))
 
 # =============================================================================
 # B. Sum ED visits and hospitalizations; add Both sexes and Total race
@@ -91,8 +112,8 @@ if (anyNA(cases$n_pt)) stop("Non-numeric case counts other than '", supp_label, 
 
 sum_counts <- function(d, ...) {
   d |> group_by(...) |>
-    summarise(n_pt = sum(n_pt), n_min = sum(n_min), n_max = sum(n_max),
-              n_supp = sum(supp), .groups = "drop") |>
+    summarise(n_pt = sum(n_pt), n_var = sum(n_var), n_min = sum(n_min),
+              n_supp = sum(n_supp), .groups = "drop") |>
     mutate(supp = n_supp > 0)
 }
 
@@ -124,8 +145,13 @@ alri <- counts |>
       TRUE                                     ~ 0L
     ),
     mx       = if_else(q_flag == 3L, NA_real_, n_pt / population),
-    mx_lower = if_else(q_flag == 3L, NA_real_, pois_lo(n_min) / population),
-    mx_upper = if_else(q_flag == 3L, NA_real_, pois_hi(n_max) / population)
+    se_log   = sqrt(n_var) / n_pt,
+    mx_lower = case_when(q_flag == 3L ~ NA_real_,
+                         !supp        ~ pois_lo(n_pt) / population,
+                         TRUE         ~ mx * exp(-1.96 * se_log)),
+    mx_upper = case_when(q_flag == 3L ~ NA_real_,
+                         !supp        ~ pois_hi(n_pt) / population,
+                         TRUE         ~ mx * exp(1.96 * se_log))
   ) |>
   transmute(
     geoid,

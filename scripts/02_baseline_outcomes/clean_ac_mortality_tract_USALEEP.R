@@ -10,6 +10,8 @@
 # Units: deaths per person per year. Pooling 2010-2015 adds deaths and
 #   person-years alike, so the rate is already annual — no division by 5.
 # Strata: age only. race_grp = "Total", sex_grp = "Both".
+# All tracts are kept, including water-only tracts (codes 99xxxx). No one is
+#   assigned to them (the prep uses land blocks), so their rates are never used.
 #
 # Output: data/processed/ac_mortality_ct_tract_2020_USALEEP.csv
 #   Checked with check_outcome() (config.R) before writing.
@@ -86,6 +88,7 @@ ac <- raw |>
     q_flag   = 0L
   ) |>
   arrange(geoid, match(age_grp, usaleep_ages$age_grp))
+
 
 # =============================================================================
 # D. Check and write

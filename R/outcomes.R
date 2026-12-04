@@ -42,12 +42,15 @@ check_outcome <- function(d, name = deparse(substitute(d))) {
   bad <- c(unique(d$geoid[d$geolevl == "county" & !d$geoid %in% sfba_fips]),
            unique(d$geoid[d$geolevl == "state"  &  d$geoid != ca_fips]))
   if ("tract" %in% d$geolevl) {
-    tracts <- sfba_tract_geoids()          # R/geo.R: tracts of SFBA land blocks (2010)
+    # Valid: any 2010 SFBA tract, water-only included (tracts of all blocks).
+    # Coverage: land tracts only, since persons are assigned to land blocks.
+    all_tracts  <- unique(geo_parent(sfba_block_geoids(land_only = FALSE), "tract"))
+    land_tracts <- sfba_tract_geoids()     # R/geo.R: tracts of SFBA land blocks
     tr     <- d$geoid[d$geolevl == "tract"]
-    bad    <- c(bad, unique(tr[!tr %in% tracts]))
-    n_miss <- length(setdiff(tracts, tr))
-    if (n_miss > 0) message(name, ": ", n_miss, " of ", length(tracts),
-                            " SFBA tracts have no rate (persons there are dropped from that run).")
+    bad    <- c(bad, unique(tr[!tr %in% all_tracts]))
+    n_miss <- length(setdiff(land_tracts, tr))
+    if (n_miss > 0) message(name, ": ", n_miss, " of ", length(land_tracts),
+                            " SFBA land tracts have no rate (persons there are dropped from that run).")
   }
   if (length(bad) > 0)
     stop(name, ": ", length(bad), " geoids are not 2010 SFBA tracts / SFBA counties / CA, e.g. ",
@@ -57,6 +60,13 @@ check_outcome <- function(d, name = deparse(substitute(d))) {
   key   <- c("geoid", "age_grp", "sex_grp", "race_grp", "otcm_nm", "source", "year")
   n_dup <- sum(duplicated(as.data.frame(d)[key]))
   if (n_dup > 0) stop(name, ": ", n_dup, " duplicated geoid x age x sex x race rows.")
+
+  # Every row has a rate unless it is flagged as having no estimate (q_flag 3)
+  n_na <- sum(is.na(d$mx) & d$q_flag != 3L)
+  if (n_na > 0)
+    stop(name, ": ", n_na, " rows have no rate (mx is NA) but q_flag is not 3, e.g. ",
+         paste(head(unique(paste(d$geoid, d$age_grp, d$sex_grp, d$race_grp, sep = " / ")[
+           is.na(d$mx) & d$q_flag != 3L]), 3), collapse = "; "))
 
   # Units: per person (or per person-year)
   if (any(d$mx < 0, na.rm = TRUE)) stop(name, ": negative mx values.")
@@ -84,11 +94,11 @@ check_outcome <- function(d, name = deparse(substitute(d))) {
 #       se_imp = sqrt(sum(count_i)) / sum(pop_i)       (Poisson)
 #     donors need columns count and pop.
 #
-#   "mean" (only estimates and SEs available, e.g. survey prevalences):
+#   "mean" (only published estimates available, e.g. survey prevalences):
 #       mx_imp = mean(mx_i)
-#       se_imp = sqrt(sum(se_i^2)) / n                 (SE of the mean,
-#                                                       independent estimates)
-#     donors need columns mx and se.
+#       se_imp = NA   (the calling script sets the uncertainty; e.g. CHIS uses
+#                      the suppression rule, RSE 0.5)
+#     donors need column mx.
 #
 # Fewer than k neighbours are used only if fewer have a value in that stratum
 # (n_nb).
@@ -100,7 +110,7 @@ check_outcome <- function(d, name = deparse(substitute(d))) {
 impute_nearest <- function(need, donors, by, k = impute_k_neighbours,
                            method = c("pooled", "mean")) {
   method <- match.arg(method)
-  vals   <- if (method == "pooled") c("count", "pop") else c("mx", "se")
+  vals   <- if (method == "pooled") c("count", "pop") else "mx"
   empty  <- data.frame(row_id = integer(), mx_imp = numeric(), se_imp = numeric(),
                        n_nb = integer(), nb_geoids = character(), max_dist_km = numeric())
   if (nrow(need) == 0) return(empty)
@@ -112,7 +122,7 @@ impute_nearest <- function(need, donors, by, k = impute_k_neighbours,
   need   <- as.data.frame(need)[, c("row_id", "geoid", by)]
   donors <- as.data.frame(donors)
   ok     <- if (method == "pooled") is.finite(donors$count) & is.finite(donors$pop) & donors$pop > 0
-            else                    is.finite(donors$mx)    & is.finite(donors$se)
+            else                    is.finite(donors$mx)
   donors <- donors[ok, c("geoid", by, vals)]
   names(donors)[names(donors) == "geoid"] <- "nb_geoid"
 
@@ -127,7 +137,7 @@ impute_nearest <- function(need, donors, by, k = impute_k_neighbours,
     est <- if (method == "pooled")
       c(sum(g$count) / sum(g$pop), sqrt(sum(g$count)) / sum(g$pop))
     else
-      c(mean(g$mx), sqrt(sum(g$se^2)) / nrow(g))
+      c(mean(g$mx), NA_real_)
     data.frame(row_id      = g$row_id[1],
                mx_imp      = est[1],
                se_imp      = est[2],

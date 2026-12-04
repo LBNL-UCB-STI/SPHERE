@@ -17,9 +17,12 @@
 #   holds the full labels in config.R race_labels (via ihme_race_map);
 #   sex_grp uses ihme_sex_map.
 # Aggregate rows ("All Ages", "Age-standardized") are removed here.
+# q_flag: 0 = IHME estimate; 3 = no estimate (IHME leaves some small groups blank).
 #
 # Output: data/processed/lcan_mortality_county_2019_IHME.csv
 #   Checked with check_outcome() (config.R) before writing.
+# NOTE: "No lung cancer mortality for American Indian/Alaska Native residents of Marin and Napa counties (small cells);
+# these residents were assigned the all-race county rate.
 # =============================================================================
 
 library(tidyverse)
@@ -84,7 +87,7 @@ lcan <- raw |>
     mx       = val,
     mx_lower = lower,
     mx_upper = upper,
-    q_flag   = 0L
+    q_flag   = if_else(is.na(val), 3L, 0L)   # 3 = no IHME estimate (small groups)
   ) |>
   arrange(geolevl, geoid, sex_grp, match(race_grp, race_grps), age_grp)
 

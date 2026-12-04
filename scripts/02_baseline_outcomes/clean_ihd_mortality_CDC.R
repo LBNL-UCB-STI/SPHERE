@@ -82,7 +82,7 @@ source("config.R")
 # =============================================================================
 
 raw_dir  <- "data/raw/baseline_health_outcomes"
-out_file <- "data/processed/ihd_mortality_county_state_2019_CDC_imputed.csv"
+out_file <- "data/processed/ihd_mortality_county_state_2019_CDC.csv"
 
 # role: which output race/ethnicity groups a file supplies (section E)
 #   "total"        files not split by race or Hispanic origin -> Total
@@ -98,7 +98,6 @@ files <- tribble(
   "ihd_mortality_state_2019_CDC_age_sex.csv",         "state",  "total",
   "ihd_mortality_state_2019_CDC_age_sex_race.csv",    "state",  "non_hispanic",
   "ihd_mortality_state_2019_CDC_age_sex_hisp.csv",    "state",  "hispanic",
-  "ihd_mortality_county_2019_CDC_all_ages.csv",       "county", "total",
   "ihd_mortality_county_2019_CDC_age.csv",            "county", "total",
   "ihd_mortality_county_2019_CDC_age_sex.csv",        "county", "total",
   "ihd_mortality_county_2019_CDC_age_sex_hisp.csv",   "county", "hispanic",
@@ -112,7 +111,7 @@ yr      <- "2019"
 
 supp_lo          <- 1    # WONDER suppresses sub-national counts of 1-9
 supp_hi          <- 9
-unreliable_below <- 20   # WONDER flags rates based on < 20 deaths as unreliable
+unreliable_below <- 20   # WONDER flags rates on < 20 deaths as unreliable
 ns_warn_share    <- 0.02 # warn if "Not Stated" deaths could exceed this share
 
 hisp_ns <- "Not Stated"              # WONDER Hispanic Origin values
@@ -331,6 +330,25 @@ frag <- frag_raw |>
   select(-nh_pop) |>
   mutate(row_id = row_number())
 
+# Each file must be grouped as its role needs (a WONDER export missing
+# "Hispanic Origin" or "Race" in Group By would silently lose those groups)
+grouping <- frag |>
+  group_by(file, role) |>
+  summarise(has_hisp = any(hisp_grp %in% c(hisp_h, hisp_nh, hisp_ns)),
+            has_race = any(race_grp %in% names(wonder_race_map)), .groups = "drop")
+bad_grp <- grouping |>
+  filter((role %in% c("hispanic", "non_hispanic") & !has_hisp) |
+         (role == "non_hispanic" & !has_race))
+if (nrow(bad_grp) > 0)
+  stop("WONDER file(s) not grouped as their role needs:\n",
+       paste0("  ", bad_grp$file, " (role ", bad_grp$role, "): ",
+              if_else(!bad_grp$has_hisp, "no Hispanic Origin categories", ""),
+              if_else(!bad_grp$has_hisp & !bad_grp$has_race, "; ", ""),
+              if_else(bad_grp$role == "non_hispanic" & !bad_grp$has_race, "no Race categories", ""),
+              collapse = "\n"),
+       "\n  Re-export with Group By including Hispanic Origin",
+       " (and Race for race x Hispanic-origin files).")
+
 dups <- frag |> count(geoid, geolevl, age_grp, sex_grp, race_grp, hisp_grp) |> filter(n > 1)
 if (nrow(dups) > 0) stop("Duplicate strata across input files:\n",
                          paste(capture.output(print(dups)), collapse = "\n"))
@@ -342,12 +360,21 @@ if (length(unk_age) > 0) warning("Age groups not in age_recode: ", paste(unk_age
 # D. Impute suppressed fragments from the nearest counties
 # =============================================================================
 
-n_cty <- n_distinct(frag$geoid[frag$geolevl == "county"])
-message(sprintf("Counties in the WONDER county files: %d", n_cty))
-if (n_cty < 58)
-  warning("The WONDER county files have ", n_cty, " of 58 California counties; ",
-          "neighbours are limited to these. Export all California counties to use ",
-          "the true nearest neighbours.", call. = FALSE, immediate. = TRUE)
+# Every county file must cover all California counties: imputation pools the
+# nearest counties WITHIN the same file's strata, so a file limited to the SFBA
+# leaves few or no donors (and a stratum where they are all suppressed is
+# imputed from whatever single county remains).
+cty_per_file <- frag |>
+  filter(geolevl == "county") |>
+  group_by(file) |>
+  summarise(n_counties = n_distinct(geoid), .groups = "drop")
+message("Counties per WONDER county file:")
+print(cty_per_file)
+short <- filter(cty_per_file, n_counties < nrow(load_ca_county_centroids()))
+if (nrow(short) > 0)
+  stop("These county files do not cover all ", nrow(load_ca_county_centroids()),
+       " California counties: ", paste(short$file, collapse = ", "),
+       "\n  Re-export them from WONDER with 'States: California' and no county selection.")
 
 frag_imp <- impute_ihd(frag)
 

@@ -6,8 +6,11 @@
 # (centroid distance), following the same approach as
 # clean_ihd_mortality_CDC.R.
 #
-# Source: CHIS via CKAN API (data.chhs.ca.gov)
-#   Resource ID: a440b99b-ccc6-473c-bea1-2baf36b05dbe
+# Source: CHIS current asthma prevalence, CA Health and Human Services Open
+#   Data Portal (data.chhs.ca.gov), resource a440b99b-ccc6-473c-bea1-2baf36b05dbe.
+#   Read from chis_raw_file (data/raw/...). If that file does not exist, the
+#   table is downloaded through the CKAN API and saved there, so later runs
+#   (and results) do not change if the published table is revised.
 # CDPH suppresses CHIS prevalence estimates when the relative standard error
 # (SE / estimate) is 0.5 or more ("Prevalence not available due to unreliable
 # estimate") and marks other imprecise estimates as statistically unstable.
@@ -36,8 +39,8 @@
 #
 # mx is a proportion (CHIS percentages / 100).
 # Geography: SFBA counties and California are written; every other California
-#   county is read as a possible neighbour only. County GEOIDs from the TIGER
-#   county centroid table (R/geo.R), 2010 vintage.
+#   county is read as a possible neighbour only. County GEOIDs and names from
+#   load_ca_county_centroids() (R/geo.R; names from ca_county_names in config.R).
 #   race_grp = race_labels[["Total"]], sex_grp = "Both".
 # Each output is checked with check_outcome() (config.R) before writing.
 # =============================================================================
@@ -52,8 +55,9 @@ source("config.R")   # sfba_names, race_labels, check_outcome(), impute_nearest(
 # A. Settings
 # =============================================================================
 
-resource_id <- "a440b99b-ccc6-473c-bea1-2baf36b05dbe"
-chis_years  <- "2021-2022"
+resource_id   <- "a440b99b-ccc6-473c-bea1-2baf36b05dbe"
+chis_raw_file <- "data/raw/baseline_health_outcomes/chis_current_asthma_prevalence.csv"   # your saved copy
+chis_years    <- "2021-2022"
 state_name  <- "California"
 
 msg_suppressed <- "Prevalence not available due to unreliable estimate"
@@ -79,7 +83,7 @@ chis_outputs <- list(
 ca_cty <- load_ca_county_centroids() |> select(geoid, name)
 
 # =============================================================================
-# B. CKAN download
+# B. Raw data: saved file, or CKAN download (saved for later runs)
 # =============================================================================
 
 fetch_all_ckan <- function(resource_id, query, limit = 500) {
@@ -98,9 +102,25 @@ fetch_all_ckan <- function(resource_id, query, limit = 500) {
   bind_rows(all_records)
 }
 
-message("Downloading CHIS ", chis_years, " asthma data...")
-chis <- fetch_all_ckan(resource_id, chis_years)
-message(sprintf("Downloaded %d rows.", nrow(chis)))
+chis_cols <- c("COUNTY", "YEARS", "AGE GROUP", "CURRENT PREVALENCE",
+               "95% CONFIDENCE INTERVAL", "COMMENT")
+
+if (file.exists(chis_raw_file)) {
+  chis <- read_csv(chis_raw_file, col_types = cols(.default = col_character()),
+                   show_col_types = FALSE)
+  message(sprintf("Read %d CHIS rows from %s", nrow(chis), chis_raw_file))
+} else {
+  message("No saved CHIS file (", chis_raw_file, "); downloading ", chis_years, " data...")
+  chis <- fetch_all_ckan(resource_id, chis_years) |> mutate(across(everything(), as.character))
+  dir.create(dirname(chis_raw_file), recursive = TRUE, showWarnings = FALSE)
+  write_csv(chis, chis_raw_file)
+  message(sprintf("Downloaded %d rows; saved to %s", nrow(chis), chis_raw_file))
+}
+
+miss_cols <- setdiff(chis_cols, names(chis))
+if (length(miss_cols) > 0)
+  stop("CHIS data lacks column(s): ", paste(miss_cols, collapse = ", "),
+       "\n  Columns found: ", paste(names(chis), collapse = ", "))
 
 not_county <- setdiff(unique(chis$COUNTY), c(ca_cty$name, state_name))
 if (length(not_county) > 0)
@@ -184,13 +204,11 @@ impute_chis <- function(d) {
 
   d <- d |>
     mutate(row_id     = row_number(),
-           se         = if_else(!is.na(mx_lower) & !is.na(mx_upper),
-                                (mx_upper - mx_lower) / (2 * 1.96), NA_real_),
            impute_src = NA_character_,
            n_imputed  = 0L)
 
   need <- filter(d, is_output, geolevl == "county", q_flag == 1L)
-  if (nrow(need) == 0) return(select(d, -row_id, -se, -is_output))
+  if (nrow(need) == 0) return(select(d, -row_id, -is_output))
 
   # a. nearest counties with a published estimate, same age group
   nn <- impute_nearest(
@@ -207,12 +225,12 @@ impute_chis <- function(d) {
     filter(!row_id %in% nn$row_id) |>
     select(row_id, age_grp) |>
     inner_join(d |> filter(geolevl == "state", q_flag %in% c(0L, 2L), !is.na(mx)) |>
-                 select(age_grp, mx_imp = mx, se_imp = se),
+                 select(age_grp, mx_imp = mx),
                by = "age_grp") |>
     mutate(impute_src = "California, same age group")
 
   # Point estimate from the donors; uncertainty from the suppression rule (RSE 0.5)
-  imp <- bind_rows(select(nn, row_id, mx_imp, impute_src), select(st, -se_imp)) |>
+  imp <- bind_rows(select(nn, row_id, mx_imp, impute_src), st) |>
     mutate(se_imp = rse_suppressed * mx_imp)
   ci  <- ci_from_se(imp$mx_imp, imp$se_imp, cap = 1)
   imp <- imp |>
@@ -229,7 +247,7 @@ impute_chis <- function(d) {
                      impute_src = if_else(row_id %in% no_donor, "no donor", impute_src))
   }
 
-  select(d, -row_id, -se, -is_output)
+  select(d, -row_id, -is_output)
 }
 
 # =============================================================================
