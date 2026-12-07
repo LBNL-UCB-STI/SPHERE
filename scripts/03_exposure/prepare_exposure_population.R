@@ -404,4 +404,4 @@ if (any(manifest_tbl$n_missing > 0))
   warning("Some persons have missing concentrations — see n_missing in manifest.csv.",
           call. = FALSE)
 
-message("\nDone. Prep folder for exposure_loaders.R: ", out_dir)
+message("\nDone. Prep folder for hia_person.R: ", out_dir)

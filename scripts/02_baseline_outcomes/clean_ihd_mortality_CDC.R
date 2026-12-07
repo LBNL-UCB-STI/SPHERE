@@ -528,5 +528,13 @@ if (nrow(gaps) > 0)
 write_csv(ihd_out, out_file)
 
 message("Saved ", out_file)
+
+# check number of imputed cells (unique age, sex, race, hisp strata) per county
+frag_race |>
+  filter(status == "suppressed", geolevl == "county", geoid %in% sfba_fips, !is.na(race_out)) |>
+  mutate(county = unname(sfba_lookup[geoid])) |>
+  count(county, race_out, sort = FALSE) |>
+  tidyr::pivot_wider(names_from = race_out, values_from = n, values_fill = 0)
+
 rm(frag_raw, frag, frag_imp, frag_race, ihd_out)
 gc()
