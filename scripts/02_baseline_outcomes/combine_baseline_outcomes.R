@@ -30,13 +30,12 @@ outcome_files <- c(
   ac_tract     = "data/processed/ac_mortality_ct_tract_2020_USALEEP.csv",          # clean_ac_mortality_tract_USALEEP.R
   ac_county    = "data/processed/ac_mortality_county_2019_IHME.csv",               # clean_ac_mortality_county_IHME.R
   lcan         = "data/processed/lcan_mortality_county_2019_IHME.csv",             # clean_lcan_mortality_county_IHME.R
-  ihd          = "data/processed/ihd_mortality_county_state_2019_CDC_imputed.csv", # clean_ihd_mortality_CDC.R
-  asth_child   = "data/processed/child_currentasthma_state_county_2021_2022_CHIS_imputed_10222026.csv",  # clean_asthma_prevalence_CHIS.R
+  ihd          = "data/processed/ihd_mortality_county_state_2019_CDC.csv",          # clean_ihd_mortality_CDC.R, # clean_ihd_mortality_CDC.R
+  asth_prev_child   = "data/processed/child_current_asthma_state_county_2021_2022_CHIS.csv",  # clean_asthma_prevalence_CHIS.R
   alri         = "data/processed/alri_county_2019_HCAI.csv",                       # clean_alri_county_HCAI.R
-  asth_inc     = "data/processed/asthma_incidence_2019_IHMEGBD.csv"                # clean_asthma_incidence_GBD.R (children + adults)
-  # Not used by the current run_specs; add back if adult asthma prevalence runs are turned on:
-  # asth_adult   = "data/processed/adult_currentasthma_state_county_2021_2022_CHIS_imputed_10222026.csv",
-  # asth_places  = "data/processed/adult_currentasthma_ctract_county_2019_CDCPlaces.csv"  # cleaning script not yet updated
+  asth_inc     = "data/processed/asthma_incidence_2019_IHMEGBD.csv",               # clean_asthma_incidence_GBD.R (children + adults)
+  asth_prev_adult   = "data/processed/adult_current_asthma_state_county_2021_2022_CHIS.csv", # clean_asthma_prevalence_CHIS.R
+  asth_places  = "data/processed/adult_current_asthma_ctract_county_2019_CDCPlaces.csv"  # clean_adult_asthma_prevalence_CDCPlaces.R
 )
 
 outcome_col_types <- cols(

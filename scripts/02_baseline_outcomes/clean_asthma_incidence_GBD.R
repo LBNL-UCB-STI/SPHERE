@@ -61,9 +61,10 @@ gbd <- raw |>
     year     = as.character(year),
     source   = "IHMEGBD",
     mx_name  = "cases per person-year",
-    mx       = as.numeric(value) / 1e5,     # per 100,000 -> per person
-    mx_lower = as.numeric(lower) / 1e5,
-    mx_upper = as.numeric(upper) / 1e5,
+    # parse_number(): some GBD values have thousands separators ("6,279.76")
+    mx       = parse_number(value) / 1e5,   # per 100,000 -> per person
+    mx_lower = parse_number(lower) / 1e5,
+    mx_upper = parse_number(upper) / 1e5,
     q_flag   = 0L
   )
 
