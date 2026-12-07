@@ -43,6 +43,10 @@ source("config.R")
 # =============================================================================
 
 make_map_layers  <- TRUE   # water-erased *_map layers for maps (needs tigris; slow for blocks)
+# Optional: a prep folder from prepare_exposure_population.R, to report persons
+# per block group against the usual 600-3,000; NULL = skip
+check_population <- NULL   # e.g. "data/processed/port_elec/prep_20261204_151458"
+bg_target        <- c(600, 3000)
 
 geo_crs <- 4269            # NAD83 lon/lat, as TIGER/Line
 
