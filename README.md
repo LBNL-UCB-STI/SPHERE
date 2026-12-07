@@ -1,10 +1,10 @@
 # BREATHE HIA pipeline
 
 Person-level health impact assessment of traffic-related air pollution (PM2.5,
-NO2, BC) in the San Francisco Bay Area. Scenario-agnostic: a project's
-scenarios and pollutant sources are taken from its exposure folder and file
-names, so new projects (e.g. commodity flows) need a project config, not code
-changes.
+NO2, BC) in the San Francisco Bay Area. The pipeline is scenario-agnostic: a
+project's scenarios and pollutant sources are taken from its exposure folder
+and file names, and project-specific settings are in its project config
+(`config/projects/<project>.R`).
 
 All scripts are run from the repository root (open `breathe-hia.Rproj`, or
 `cd` to this folder before `Rscript`). Every script starts with
@@ -27,7 +27,8 @@ breathe-hia/
 │   ├── 02_baseline_outcomes/   # 8 cleaning scripts + combine_baseline_outcomes.R
 │   ├── 03_exposure/            # prepare_exposure_population.R
 │   ├── 04_hia/                 # hia_person.R (baseline burden + scenario impact)
-│   └── tools/                  # compare_by_geo.R (new vs old outputs)
+│   └── tools/                  # compare_hia_runs.R (sensitivity: compare two result sets),
+│                               # check_chis_imputation.R, check_ihd_imputation.R
 ├── data/                       # NOT in git (see .gitignore); folders kept with .gitkeep
 │   ├── raw/
 │   │   ├── baseline_health_outcomes/
@@ -45,7 +46,7 @@ breathe-hia/
 |---|---|---|
 | 0 | `scripts/00_geography/prepare_sfba_blocks.R` (once) | `tl_2019_06_sfbablock10.gpkg` |
 | 1 | `scripts/01_population/prepare_pop_0_17_SEER.R` | `data/raw/population_data/pop_0_17_sex_race_county_2019.csv` |
-| 2 | `scripts/02_baseline_outcomes/clean_*.R` (any order, after step 1) | one file each in `data/processed/` (below) |
+| 2 | `scripts/02_baseline_outcomes/clean_*.R` (any order, after step 1) | one file for each outcome in `data/processed/` (below) |
 | 3 | `scripts/02_baseline_outcomes/combine_baseline_outcomes.R` | `data/processed/all_baseline_outcomes.csv` |
 | 4 | `Rscript scripts/03_exposure/prepare_exposure_population.R port_elec` | `data/processed/port_elec/prep_<timestamp>/` |
 | 5 | `Rscript scripts/04_hia/hia_person.R port_elec [prep folder]` | `results/port_elec/hia_<geo>_<timestamp>/` |
@@ -107,16 +108,27 @@ Not in git. Place these in `data/raw/` (names as set at the top of each script):
   county selection), so suppressed counties can be imputed from their nearest
   neighbours; the script stops otherwise.
 
-  | File | Group By |
+  | File | Group By ("Age" = Ten-Year Age Groups) |
   |---|---|
   | `ihd_mortality_state_2019_CDC_age.csv` | State; Age |
   | `ihd_mortality_state_2019_CDC_age_sex.csv` | State; Age; Sex |
-  | `ihd_mortality_state_2019_CDC_age_sex_race.csv` | State; Age; Sex; Race; Hispanic Origin |
+  | `ihd_mortality_state_2019_CDC_age_hisp.csv` | State; Age; Hispanic Origin |
   | `ihd_mortality_state_2019_CDC_age_sex_hisp.csv` | State; Age; Sex; Hispanic Origin |
+  | `ihd_mortality_state_2019_CDC_age_race_hisp.csv` | State; Age; Race; Hispanic Origin |
+  | `ihd_mortality_state_2019_CDC_age_sex_race.csv` | State; Age; Sex; Race; Hispanic Origin |
   | `ihd_mortality_county_2019_CDC_age.csv` | County; Age |
   | `ihd_mortality_county_2019_CDC_age_sex.csv` | County; Age; Sex |
-  | `ihd_mortality_county_2019_CDC_age_sex_race.csv` | County; Age; Sex; Race; Hispanic Origin |
+  | `ihd_mortality_county_2019_CDC_age_hisp.csv` | County; Age; Hispanic Origin |
   | `ihd_mortality_county_2019_CDC_age_sex_hisp.csv` | County; Age; Sex; Hispanic Origin |
+  | `ihd_mortality_county_2019_CDC_age_sex_race_hisp.csv` | County; Age; Sex; Race; Hispanic Origin, plus the both-sexes rows (County; Age; Race; Hispanic Origin) |
+
+  Files without Sex give both-sexes rates. The county race file was too large
+  to export in one piece: it was exported for Female, Male and both sexes
+  separately and the three combined into one file. A separate county
+  `..._age_race_hisp.csv` is not used, since its rows are already in that file
+  (listing both stops the script with a duplicate-strata error). The files are
+  listed, with the race groups each supplies, in `files` at the top of
+  `clean_ihd_mortality_CDC.R`.
 
 - `ALRI_2019_CS3044.csv` — HCAI custom request CS3044 (restricted)
 - `IHME_GBD_2019_asthma.csv` — GBD asthma incidence (Incidence, Rate, California)
@@ -174,7 +186,7 @@ Not in git. Place these in `data/raw/` (names as set at the top of each script):
 
 | Source | Suppression | Imputed value | Uncertainty |
 |---|---|---|---|
-| CDC WONDER IHD | counts of 1–9 | pooled rate (total deaths / total population) of the 3 nearest California counties by centroid distance, same age × sex × race × Hispanic origin; else the California rate; count limited to 1–9 | Poisson SE of the pooled rate |
+| CDC WONDER IHD | counts of 1–9 | pooled rate (total deaths / total population) of the 3 nearest California counties by centroid distance, same age × sex × race × Hispanic origin; else the California rate; else (and for suppressed state cells) the 1–9 midpoint; count limited to 1–9 | Poisson SE of the pooled rate (uniform 1–9 for the midpoint) |
 | CHIS asthma prevalence | relative SE ≥ 0.5 | mean of the 3 nearest counties' published estimates, same age group; else the California estimate | relative SE 0.5 (the suppression threshold) |
 | HCAI ALRI | counts of 1–10 ("<11") | Poisson(5.5) truncated to 1–10: mean 5.36 | variance 4.49, summed with observed counts' Poisson variance |
 | IHME (all-cause, lung cancer) | small groups left blank | none: `q_flag` 3 (race-stratified runs fall back to the Total rate) | — |
