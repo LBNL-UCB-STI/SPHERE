@@ -1,0 +1,65 @@
+# Health method settings, copied from config.R and scripts/04_hia/hia_person.R
+# in egemmell/SPHERE_R at 4739de4. Changing a value here changes the results.
+
+# San Francisco Bay Area counties
+counties: ["06001", "06013", "06041", "06055", "06075", "06081", "06085", "06095", "06097"]
+
+# exposure column -> IMPACTS column, name in relative_risks, counterfactual (ug/m3)
+pollutants:
+  PM25: {column: TotalPM25, rr_key: TotalPM25, counterfactual: 0}
+  NO2: {column: NO2, rr_key: NO2, counterfactual: 0}
+  BC: {column: BC, rr_key: BC, counterfactual: 0}
+
+# Relative risks come from adult studies, so younger people are excluded.
+minimum_age:
+  All-cause mortality: 18
+  Ischemic heart disease mortality: 18
+  Lung cancer mortality: 18
+
+# [exposure, outcome, central, lower, upper, increment in ug/m3]
+relative_risks:
+  - [NO2, All-cause mortality, 1.04, 1.01, 1.06, 10]
+  - [BC, All-cause mortality, 1.02, 1.00, 1.04, 1]
+  - [TotalPM25, All-cause mortality, 1.03, 1.01, 1.05, 5]
+  - [NO2, Ischemic heart disease mortality, 1.05, 1.03, 1.08, 10]
+  - [BC, Ischemic heart disease mortality, 1.05, 0.99, 1.11, 1]
+  - [TotalPM25, Ischemic heart disease mortality, 1.07, 1.04, 1.10, 5]
+  - [NO2, Lung cancer mortality, 1.04, 1.01, 1.07, 10]
+  - [BC, Lung cancer mortality, 1.02, 0.88, 1.19, 1]
+  - [TotalPM25, Lung cancer mortality, 1.06, 0.99, 1.13, 5]
+  - [NO2, Current asthma prevalence (children), 1.12, 1.02, 1.23, 10]  # active asthma
+  - [BC, Current asthma prevalence (children), 1.25, 0.98, 1.59, 1]  # active asthma
+  - [NO2, Asthma incidence (children), 1.05, 0.99, 1.12, 10]  # asthma onset
+  - [BC, Asthma incidence (children), 1.11, 0.94, 1.31, 1]  # asthma onset
+  - [TotalPM25, Asthma incidence (children), 1.33, 0.90, 1.98, 5]  # asthma onset
+  - [NO2, Asthma incidence (adults), 1.10, 1.01, 1.21, 10]  # adult asthma onset
+  - [NO2, Acute lower respiratory infection (children), 1.09, 1.03, 1.16, 10]
+  - [BC, Acute lower respiratory infection (children), 1.30, 0.78, 2.18, 1]
+
+# One entry per health outcome definition.
+# q_flags: 0 reliable, 1 suppressed/imputed, 2 unstable, 3 no estimate
+runs:
+  - {run_id: run_01, outcome: All-cause mortality, source: USALEEP, geolevl: tract, ages: USALEEP, strata: [], q_flags: [0], label: All-cause mortality | USALEEP | tract | age}
+  - {run_id: run_02, outcome: All-cause mortality, source: IHME, geolevl: county, ages: IHME, strata: [], q_flags: [0], label: All-cause mortality | IHME | county | age}
+  - {run_id: run_11s2, outcome: Current asthma prevalence (children), source: CHIS, geolevl: county, ages: CHIS_child_aggregate, strata: [], q_flags: [0, 1, 2], label: Child asthma | CHIS | county | 0-17 | incl. imputed + unstable}
+  - {run_id: run_14s, outcome: Ischemic heart disease mortality, source: CDC Wonder, geolevl: county, ages: CDC Wonder, strata: [], q_flags: [0, 1, 2], label: IHD | CDC Wonder | county | age | incl. imputed + unstable}
+  - {run_id: run_18, outcome: Lung cancer mortality, source: IHME, geolevl: county, ages: IHME, strata: [], q_flags: [0], label: Lung cancer | IHME | county | age}
+  - {run_id: run_22, outcome: Acute lower respiratory infection (children), source: HCAi, geolevl: county, ages: HCAi, strata: [], q_flags: [0], label: ALRI | HCAi | county | 0-17}
+  - {run_id: run_24, outcome: Asthma incidence (children), source: IHMEGBD, geolevl: state, ages: IHMEGBDc, strata: [], q_flags: [0], label: Child asthma incidence | IHMEGBD | state | age}
+  - {run_id: run_25, outcome: Asthma incidence (adults), source: IHMEGBD, geolevl: state, ages: IHMEGBDa, strata: [], q_flags: [0], label: Adult asthma incidence | IHMEGBD | state | age}
+
+# [first age, last age, age group in the baseline rates]. Ages not listed are excluded.
+age_groups:
+  USALEEP: [[0, 0, "<1 year"], [1, 4, 1 to 4], [5, 14, 5 to 14], [15, 24, 15 to 24], [25, 34, 25 to 34], [35, 44, 35 to 44], [45, 54, 45 to 54], [55, 64, 55 to 64], [65, 74, 65 to 74], [75, 84, 75 to 84], [85, 99, 85 to 99]]
+  IHME: [[0, 0, "<1 year"], [1, 4, 1 to 4], [5, 9, 5 to 9], [10, 14, 10 to 14], [15, 19, 15 to 19], [20, 24, 20 to 24], [25, 29, 25 to 29], [30, 34, 30 to 34], [35, 39, 35 to 39], [40, 44, 40 to 44], [45, 49, 45 to 49], [50, 54, 50 to 54], [55, 59, 55 to 59], [60, 64, 60 to 64], [65, 69, 65 to 69], [70, 74, 70 to 74], [75, 79, 75 to 79], [80, 84, 80 to 84], [85, 99, 85 plus]]
+  # GBD children: the 15 to 19 rate is applied to ages 15-17
+  IHMEGBDc: [[0, 0, "<1 year"], [1, 1, 12 to 23 months], [2, 4, 2 to 4], [5, 9, 5 to 9], [10, 14, 10 to 14], [15, 17, 15 to 19]]
+  # GBD adults: the 15 to 19 rate is applied to ages 18-19
+  IHMEGBDa: [[18, 19, 15 to 19], [20, 24, 20 to 24], [25, 29, 25 to 29], [30, 34, 30 to 34], [35, 39, 35 to 39], [40, 44, 40 to 44], [45, 49, 45 to 49], [50, 54, 50 to 54], [55, 59, 55 to 59], [60, 64, 60 to 64], [65, 69, 65 to 69], [70, 74, 70 to 74], [75, 79, 75 to 79], [80, 84, 80 to 84], [85, 89, 85 to 89], [90, 94, 90 to 94], [95, 99, 95 plus]]
+  CDC Wonder: [[0, 0, "< 1"], [1, 4, 1 to 4], [5, 14, 5 to 14], [15, 24, 15 to 24], [25, 34, 25 to 34], [35, 44, 35 to 44], [45, 54, 45 to 54], [55, 64, 55 to 64], [65, 74, 65 to 74], [75, 84, 75 to 84], [85, 99, 85 plus]]
+  CHIS_child_aggregate: [[0, 17, 0 to 17]]
+  HCAi: [[0, 17, 0 to 17]]
+  # Not used by the runs above, available for sensitivity runs
+  CDC Places: [[18, 99, 18 plus]]
+  CHIS_granular: [[0, 4, 0 to 4], [5, 17, 5 to 17], [18, 64, 18 to 64], [65, 99, 65 plus]]
+  CHIS_adult_aggregate: [[18, 99, 18 plus]]

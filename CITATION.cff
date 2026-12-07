@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: SPHERE
+message: Please cite the original SPHERE_R as well as this Python port.
+type: software
+authors:
+  - given-names: Emily
+    family-names: Gemmell
+  - given-names: Haitam
+    family-names: Laarabi
+repository-code: https://github.com/LBNL-UCB-STI/SPHERE
+references:
+  - type: software
+    title: SPHERE_R
+    authors:
+      - given-names: Emily
+        family-names: Gemmell
+    repository-code: https://github.com/egemmell/SPHERE_R
+    commit: 4739de4

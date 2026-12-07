@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "setuptools_scm[toml]>=8"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sphere-hia"
+description = "Person-level health impact assessment of traffic-related air pollution."
+readme = "README.md"
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = ["numpy>=1.26", "pandas>=2.0", "pyarrow>=14", "pyyaml>=6.0", "shapely>=2.0", "tables>=3.8"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+sphere = "sphere.cli:main"
+derive_settings_from_pilates = "sphere.cli:derive_settings_from_pilates_cli"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+sphere = ["*.yaml"]
+
+[tool.setuptools_scm]
+fallback_version = "0.0.0"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
