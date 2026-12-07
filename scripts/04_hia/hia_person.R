@@ -249,13 +249,7 @@ rr_table <- tribble(
 # =============================================================================
 # C2. Minimum age for adult-derived RRs
 # =============================================================================
-
-outcome_min_age <- c(
-  "All-cause mortality"              = 15L,
-  "Ischemic heart disease mortality" = 15L,
-  "Lung cancer mortality"            = 15L
-)
-
+# outcome_min_age set in config for mortality outcomes
 apply_min_age <- function(pop, otcm, age_lkp, tag) {
   min_age <- unname(outcome_min_age[otcm])
   if (is.na(min_age)) return(pop)
