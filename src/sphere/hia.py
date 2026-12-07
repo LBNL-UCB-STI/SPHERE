@@ -49,7 +49,9 @@ def load_method() -> dict:
             name: np.log(rr) / increment
             for name, rr in (("central", central), ("lower", lower), ("upper", upper))
         }
-        for exposure, outcome, central, lower, upper, increment in method["relative_risks"]
+        for exposure, outcome, central, lower, upper, increment in method[
+            "relative_risks"
+        ]
     }
     return method
 
@@ -66,7 +68,9 @@ def read_outcomes(path: str | Path) -> pd.DataFrame:
     if missing:
         raise ValueError(f"Baseline outcomes are missing columns {missing}: {path}")
     if outcomes[["geoid", "age_grp", "q_flag"]].isna().any(axis=None):
-        raise ValueError("Baseline outcomes need geoid, age_grp and q_flag in every row")
+        raise ValueError(
+            "Baseline outcomes need geoid, age_grp and q_flag in every row"
+        )
     if (outcomes.geoid.str.len() != outcomes.geolevl.map(GEOID_LENGTH)).any():
         raise ValueError("Baseline outcome geoids do not match their geolevl")
     if (outcomes.mx.isna() & outcomes.q_flag.ne(3)).any() or outcomes.mx.lt(0).any():
@@ -80,7 +84,9 @@ def read_outcomes(path: str | Path) -> pd.DataFrame:
 def numpy_draws(run_id, rr_key, rate_keys, draw_keys, n_sim, seed):
     """Standard-normal draws that depend on the run and pollutant, never the comparison."""
     codes = [ord(c) for c in f"{run_id} {rr_key}"]
-    rng = np.random.default_rng(seed + sum(code * i for i, code in enumerate(codes, start=1)))
+    rng = np.random.default_rng(
+        seed + sum(code * i for i, code in enumerate(codes, start=1))
+    )
     beta = rng.standard_normal(n_sim)
     unique, index = np.unique(draw_keys, return_inverse=True)
     return beta, rng.standard_normal((len(unique), n_sim))[index]
@@ -128,7 +134,9 @@ def _summarize(change, total, reference, points: pd.DataFrame) -> pd.DataFrame:
     low, p25, median, p75, high = _quantiles(change, [0.025, 0.25, 0.5, 0.75, 0.975])
     of_cases = _quantiles(_divide(100 * change, total, total > 0), [0.025, 0.5, 0.975])
     # Negative beta draws give a negative reference burden and are still valid.
-    of_reference = _quantiles(_divide(100 * change, reference, reference != 0), [0.025, 0.5, 0.975])
+    of_reference = _quantiles(
+        _divide(100 * change, reference, reference != 0), [0.025, 0.5, 0.975]
+    )
     attributable = _quantiles(reference, [0.025, 0.5, 0.975])
     people, y_pt, ref_pt = (points[c].to_numpy(float) for c in ("P", "y_pt", "ref_pt"))
     per_100k = 1e5 / people
@@ -235,16 +243,22 @@ def run_outcome(
         for age in range(first, last + 1)
         if age >= method["minimum_age"].get(run["outcome"], 0)
     }
-    selected = people.age.isin(list(age_group)) & people.x_base.notna() & people.x_delta.notna()
+    selected = (
+        people.age.isin(list(age_group))
+        & people.x_base.notna()
+        & people.x_delta.notna()
+    )
     keep = ["geoid", *strata, "x_base", "x_delta", "n"]
-    exposure = people.loc[selected, keep].assign(age_grp=people.loc[selected, "age"].map(age_group))
+    exposure = people.loc[selected, keep].assign(
+        age_grp=people.loc[selected, "age"].map(age_group)
+    )
     if exposure.empty:
         logger.warning("%s No people in the age range, skipping.", tag)
         return None
     group = ["geoid", "age_grp", *strata]
-    exposure = exposure.groupby([*group, "x_base", "x_delta"], as_index=False, observed=True)[
-        "n"
-    ].sum()
+    exposure = exposure.groupby(
+        [*group, "x_base", "x_delta"], as_index=False, observed=True
+    )["n"].sum()
     exposure["geoid"] = exposure.geoid.astype(str)
     exposure["dx"] = exposure.n * exposure.x_delta
     exposure["bx"] = exposure.n * exposure.x_base
@@ -269,7 +283,11 @@ def run_outcome(
     if cells.empty:
         return None
 
-    race = cells.race_grp.where(~cells.rate_fallback, "Total") if "race_grp" in strata else None
+    race = (
+        cells.race_grp.where(~cells.rate_fallback, "Total")
+        if "race_grp" in strata
+        else None
+    )
     cells["rate_key"] = (
         cells[rate_keys]
         .assign(**({"race_grp": race} if race is not None else {}))
@@ -280,19 +298,28 @@ def run_outcome(
     cells["y_pt"] = cells.mx * cells.S_dy
     cells["ref_pt"] = cells.mx * cells.S_ref
     cells["cell"] = np.arange(len(cells))
-    exposure = exposure.merge(cells[[*group, "cell"]], on=group).sort_values("cell", kind="stable")
+    exposure = exposure.merge(cells[[*group, "cell"]], on=group).sort_values(
+        "cell", kind="stable"
+    )
 
     # Simulations: one beta and one set of baseline rates per column
     rates = cells.drop_duplicates("rate_key").reset_index(drop=True)
     rate_index = pd.Index(rates.rate_key).get_indexer(cells.rate_key)
     z_beta, z_rate = draws(
-        run["run_id"], rr_key, rates.rate_key.to_numpy(str), _draw_keys(rates), n_sim, seed
+        run["run_id"],
+        rr_key,
+        rates.rate_key.to_numpy(str),
+        _draw_keys(rates),
+        n_sim,
+        seed,
     )
     betas = beta["central"] + z_beta * (beta["upper"] - beta["lower"]) / (2 * 1.96)
     bounds = rates[["mx", "mx_lower", "mx_upper"]].to_numpy(float)
     has_interval = (bounds > 0).all(axis=1)
     log_sd = np.zeros(len(rates))
-    log_sd[has_interval] = np.log(bounds[has_interval, 2] / bounds[has_interval, 1]) / (2 * 1.96)
+    log_sd[has_interval] = np.log(bounds[has_interval, 2] / bounds[has_interval, 1]) / (
+        2 * 1.96
+    )
     rate_draws = bounds[:, [0]] * np.exp(log_sd[:, None] * z_rate)
 
     groups = ["age_grp", "geoid", "tract", "county", "rate_geoid", *strata]
@@ -302,7 +329,10 @@ def run_outcome(
         groups.remove("rate_geoid")
     groups = [g for g in groups if cells[g].nunique() > 1]
     factors = {g: pd.factorize(cells[g], sort=True) for g in groups}
-    points = {g: cells.groupby(factors[g][0])[["P", "dx", "y_pt", "ref_pt"]].sum() for g in groups}
+    points = {
+        g: cells.groupby(factors[g][0])[["P", "dx", "y_pt", "ref_pt"]].sum()
+        for g in groups
+    }
     sums = {g: np.zeros((3, len(factors[g][1]), n_sim)) for g in groups if g != "geoid"}
     overall = np.zeros((3, 1, n_sim))
     write_cells = analysis_geo != "block"
@@ -337,7 +367,9 @@ def run_outcome(
             summed = [_rowsum(part, codes) for part in stacked]
             levels = summed[0][0]
             if name == "geoid":
-                geo_parts.append(_summarize(*(s for _, s in summed), points[name].loc[levels]))
+                geo_parts.append(
+                    _summarize(*(s for _, s in summed), points[name].loc[levels])
+                )
             else:
                 for total_sum, (_, part) in zip(sums[name], summed):
                     total_sum[levels] += part
@@ -353,7 +385,9 @@ def run_outcome(
         ),
         "pollutant": pollutant,
         "rr_key": rr_key,
-        "counterfactual": method["pollutants"][pollutant]["counterfactual"] if burden else np.nan,
+        "counterfactual": method["pollutants"][pollutant]["counterfactual"]
+        if burden
+        else np.nan,
         "q_flags": ",".join(map(str, run["q_flags"])),
         "n_sim": n_sim,
         "analysis_geo": analysis_geo,
@@ -366,7 +400,9 @@ def run_outcome(
     total_points = cells[["P", "dx", "y_pt", "ref_pt"]].sum().to_frame().T
     result = {
         "totals": labeled(
-            _summarize(*overall, total_points).assign(pct_pop_excluded=100 * excluded / everyone)
+            _summarize(*overall, total_points).assign(
+                pct_pop_excluded=100 * excluded / everyone
+            )
         )
     }
     names = {"age_grp": "age", "geoid": "geo", "rate_geoid": "rate_geo",
@@ -449,7 +485,9 @@ def run_comparisons(
                 # Identical people are counted once and weighted by their number.
                 exposed = (
                     base.assign(x_base=x_base, x_delta=x_delta)
-                    .groupby(["geoid", "age", *strata, "x_base", "x_delta"], observed=True)
+                    .groupby(
+                        ["geoid", "age", *strata, "x_base", "x_delta"], observed=True
+                    )
                     .size()
                     .reset_index(name="n")
                 )

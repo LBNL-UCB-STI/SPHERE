@@ -12,7 +12,9 @@ root = Path(sys.argv[1])
 rng = np.random.default_rng(7)
 method = load_method()
 pollutants = list(method["pollutants"])
-tracts = [f"{c}{t:06d}" for c in ("06001", "06075", "06041") for t in (400100, 400200, 400300)]
+tracts = [
+    f"{c}{t:06d}" for c in ("06001", "06075", "06041") for t in (400100, 400200, 400300)
+]
 blocks = [f"{t}{b}" for t in tracts for b in ("1000", "1001", "2000")]
 
 n = 1500
@@ -62,4 +64,6 @@ for run in method["runs"]:
 rates = pd.DataFrame(rates)
 rates.loc[rates.index % 29 == 0, ["mx_lower", "mx_upper"]] = np.nan  # no interval
 rates.loc[rates.index % 97 == 0, "mx"] = 0.0
-rates.to_csv(root / "data/processed/all_baseline_outcomes.csv", index=False, na_rep="NA")
+rates.to_csv(
+    root / "data/processed/all_baseline_outcomes.csv", index=False, na_rep="NA"
+)

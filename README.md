@@ -15,13 +15,16 @@ when using results from this version. The unmodified R code is on the
 
 ## Status
 
-| Part | Language |
-| --- | --- |
-| Health calculation (`hia_person.R`) | Python, checked against R |
-| PILATES entry point and container | Python |
-| Baseline rates, exposure preparation, boundaries, tools, Shiny app | R, see [README_R.md](README_R.md) |
+Everything in SPHERE_R now has a Python version. The R files stay until the
+results are checked on a real project (`port_elec`). Until then, don't publish
+results.
 
-Results have not yet been checked on a real project. Don't publish them.
+| Part | Checked against R |
+| --- | --- |
+| Health calculation | Every table except `totals_wide.csv`, which is not written, with R's random draws and made-up data |
+| Baseline health rates | All sources and imputation fallbacks, with made-up raw files |
+| Locating people and joining exposure | 20,000 made-up homes on the real census blocks |
+| Comparison tool, app | Rewritten, not compared with R. The app uses Streamlit |
 
 ## Install
 
@@ -50,7 +53,7 @@ sphere:
     concentrations: beam_concentration_distribution.parquet   # IMPACTS exposure output
     population: beam_population_distribution.parquet          # IMPACTS exposure output
     urbansim_h5: model_data_2018.h5                           # household census blocks
-    baseline_outcomes: all_baseline_outcomes.csv              # from the R scripts
+    baseline_outcomes: all_baseline_outcomes.csv              # from `sphere rates`
     reference_concentrations: null                            # another run, for the change
 ```
 
@@ -61,16 +64,33 @@ people were used, dropped, or had no baseline rate.
 - Baseline rates are fixed, mostly 2019, for every simulated year.
 - Baseline rates include restricted data. Never commit them or add them to an image.
 
-## Run on a SPHERE_R project
+- Blocks must be 2010 census blocks. Homes outside the nine counties are dropped
+  and counted.
 
-Use a prep folder from `prepare_exposure_population.R`:
+## Prepare the health rates
+
+Put the raw files under `data/raw/`, with the names used in
+[`src/sphere/rates.py`](src/sphere/rates.py), then run `sphere rates`. Missing CHIS
+and CDC PLACES files are downloaded. The other sources need a manual download or a
+data request.
+
+## Run a project without PILATES
+
+Needs `pip install -e ".[data]"`. Run from the repository folder, with
+concentrations in `data/raw/exposure_data/<project>/<scenario>/` and settings in
+[`config/projects/port_elec.yaml`](config/projects/port_elec.yaml).
 
 ```sh
-sphere hia --prep data/processed/port_elec/prep_<timestamp> \
-  --outcomes data/processed/all_baseline_outcomes.csv \
-  --comparison counterfactual:baseline --comparison baseline:BF-1EP \
-  --output results/port_elec/python
+sphere boundaries        # once, about 450 MB of public census files
+sphere prep port_elec    # people, census blocks and concentrations
+sphere hia port_elec     # results/port_elec/hia_<geography>_<time>/
+sphere compare RESULTS_A RESULTS_B --output results/comparison
+sphere check-chis        # how well neighboring counties predict asthma rates
+sphere app               # maps of the rates and results
 ```
+
+Differences from R: map shapes for blocks use the same filled land outline as the
+other levels, and `sphere compare` doesn't read results older than SPHERE_R.
 
 ## Method settings
 
@@ -82,7 +102,7 @@ Relative risks, outcome runs, age groups and minimum ages are in
 `tests/test_r_parity.py` feeds R's random draws to the Python code and requires
 every result table to match. Python's own draws differ from R's, so medians and
 intervals differ slightly in normal use. `tests/parity/run_r_reference.sh`
-regenerates the R results from made-up data.
+and `tests/parity/run_r_rates.sh` regenerate the R results from made-up data.
 
 ## Releases
 

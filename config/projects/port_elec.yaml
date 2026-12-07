@@ -1,0 +1,15 @@
+# Settings for `sphere prep port_elec` and `sphere hia port_elec`, and labels for the app.
+grid_scenario: baseline # the scenario whose grid locates people
+sources: [PortRelated, NonPort, Passenger] # leave out for every source
+# [reference, test]. The reference "counterfactual" gives the burden of the test scenario.
+comparisons:
+  - [counterfactual, baseline]
+  - [baseline, BF-1EP]
+  - [BF-1EP, HF-1EP]
+  - [BF-1EP, BF-06EP]
+source_labels: {PortRelated: Port, NonPort: Non-port, Unknown_gateway: Unknown gateway}
+scenario_labels:
+  baseline: 2018 baseline
+  BF-1EP: 2050 baseline
+  HF-1EP: High fuel price
+  BF-06EP: Low electricity price

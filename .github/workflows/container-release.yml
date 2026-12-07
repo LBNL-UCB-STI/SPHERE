@@ -27,17 +27,27 @@ jobs:
             exit 1
           fi
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run all tests
+        run: |
+          pip install --quiet ".[dev]"
+          ruff check --line-length 100 src tests
+          pytest -q
+
       - name: Build container
         run: docker build --build-arg IMAGE_VERSION="$VERSION" --tag "$IMAGE:$VERSION" .
 
-      - name: Smoke-test commands and run the tests in the container
+      - name: Smoke-test commands and run the health tests in the container
         run: |
           set -euo pipefail
           docker run --rm --workdir / "$IMAGE:$VERSION" derive_settings_from_pilates --help
           docker run --rm --workdir / "$IMAGE:$VERSION" sphere --help
           docker run --rm --workdir / \
             --mount "type=bind,src=$PWD/tests,dst=/tmp/tests,readonly" \
-            "$IMAGE:$VERSION" sh -c 'pip install --quiet pytest && pytest -q -p no:cacheprovider /tmp/tests'
+            "$IMAGE:$VERSION" sh -c 'pip install --quiet pytest && pytest -q -p no:cacheprovider /tmp/tests/test_pilates.py /tmp/tests/test_r_parity.py'
 
   publish:
     if: github.event_name == 'release' && github.event.action == 'published'

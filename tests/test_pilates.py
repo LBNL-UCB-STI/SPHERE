@@ -27,13 +27,19 @@ def bridge(tmp_path):
         "aermod_cell_id": [1, 1, 1, 2, 2, 2],
     }).to_parquet(tmp_path / "population.parquet")  # fmt: skip
     households = pd.DataFrame(
-        {"block_id": [int(b) for b in BLOCKS] + [60870101001000]},  # no leading zero, Santa Cruz
+        {
+            "block_id": [int(b) for b in BLOCKS] + [60870101001000]
+        },  # no leading zero, Santa Cruz
         index=pd.Index([10, 20, 30], name="household_id"),
     )
     households.to_hdf(tmp_path / "urbansim.h5", key="/2018/households")
     method, rows = hia.load_method(), {}
     for run in method["runs"]:
-        areas = {"tract": [b[:11] for b in BLOCKS], "county": ["06075"], "state": ["06"]}
+        areas = {
+            "tract": [b[:11] for b in BLOCKS],
+            "county": ["06075"],
+            "state": ["06"],
+        }
         for geoid in areas[run["geolevl"]]:
             for _, _, age in method["age_groups"][run["ages"]]:
                 rows[geoid, age, run["outcome"], run["source"]] = {
@@ -85,7 +91,9 @@ def test_pilates_run_with_reference(tmp_path, bridge):
 
     # By hand: adults aged 40 (cell 1), 70 and 30 (cell 2), PM2.5 relative risk 1.03 per 5
     expected = 0.01 * ((1 - 1.03 ** (-2 / 5)) + 2 * (1 - 1.03 ** (-4 / 5)))
-    assert points["counterfactual_vs_current", "run_02", "PM25"] == pytest.approx(expected)
+    assert points["counterfactual_vs_current", "run_02", "PM25"] == pytest.approx(
+        expected
+    )
 
 
 def test_pilates_run_without_reference(tmp_path, bridge):
@@ -121,9 +129,19 @@ def test_failed_rerun_does_not_leave_an_old_manifest(tmp_path, bridge, monkeypat
         ("sphere", "typo", 1, "unknown"),
     ],
 )
-def test_bad_settings_stop_before_running(tmp_path, bridge, section, key, value, message):
+def test_bad_settings_stop_before_running(
+    tmp_path, bridge, section, key, value, message
+):
     bridge[section][key] = value
     with pytest.raises(ValueError, match=message):
+        run(tmp_path, bridge)
+
+
+def test_blocks_outside_the_2010_census_stop_the_run(tmp_path, bridge):
+    households = pd.read_hdf(tmp_path / "urbansim.h5", "/2018/households")
+    households.loc[10, "block_id"] = 60759999991000
+    households.to_hdf(tmp_path / "urbansim.h5", key="/2018/households")
+    with pytest.raises(ValueError, match="not in the 2010 census"):
         run(tmp_path, bridge)
 
 

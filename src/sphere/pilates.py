@@ -13,12 +13,22 @@ import shapely
 import yaml
 
 from sphere import hia
+from sphere.geography import bay_area_tracts
 
 logger = logging.getLogger(__name__)
 
 SOURCE = "AllTraffic"
 REQUIRED_INPUTS = ("concentrations", "population", "urbansim_h5", "baseline_outcomes")
-SETTINGS = {"region", "year", "run_name", "inputs", "output_dir", "analysis_geo", "n_sim", "seed"}
+SETTINGS = {
+    "region",
+    "year",
+    "run_name",
+    "inputs",
+    "output_dir",
+    "analysis_geo",
+    "n_sim",
+    "seed",
+}
 
 
 def derive_settings(bridge: dict) -> dict:
@@ -57,10 +67,13 @@ def check_settings(settings: dict) -> dict:
     return settings
 
 
-def load_people(population: Path, urbansim_h5: Path, year: int) -> tuple[pd.DataFrame, dict]:
+def load_people(
+    population: Path, urbansim_h5: Path, year: int
+) -> tuple[pd.DataFrame, dict]:
     """IMPACTS residents with the 2010 census block of their UrbanSim household."""
     people = pd.read_parquet(
-        population, columns=["person_id", "household_id", "age", "sex", "aermod_cell_id"]
+        population,
+        columns=["person_id", "household_id", "age", "sex", "aermod_cell_id"],
     )
     if people.person_id.duplicated().any():
         raise ValueError("IMPACTS population has duplicate person_id values")
@@ -78,11 +91,18 @@ def load_people(population: Path, urbansim_h5: Path, year: int) -> tuple[pd.Data
     if not labels.str.fullmatch(r"\d{15}").all():
         raise ValueError("UrbanSim block_id values are not 15-digit census blocks")
     people["geoid"] = geoid.cat.rename_categories(labels).astype(str)
+    tracts = people.geoid.str[:11]
+    in_area = people.geoid.str[:5].isin(hia.load_method()["counties"])
+    unknown = in_area & ~tracts.isin(bay_area_tracts().index)
+    if unknown.any():
+        raise ValueError(
+            f"{unknown.sum():,} people live in blocks that are not in the 2010 census, "
+            f"such as {people.geoid[unknown].iloc[0]}"
+        )
     people["sex_grp"] = people.sex.map({1: "Male", 2: "Female"})
     people["race_grp"] = "Total"
 
     in_grid = people.aermod_cell_id.notna()
-    in_area = people.geoid.str[:5].isin(hia.load_method()["counties"])
     kept = people[in_grid & in_area].reset_index(drop=True)
     summary = {
         "people_read": len(people),
@@ -107,7 +127,9 @@ def load_concentrations(path: Path) -> pd.DataFrame:
     return table
 
 
-def check_same_grid(current: pd.DataFrame, reference: pd.DataFrame, cells: np.ndarray) -> None:
+def check_same_grid(
+    current: pd.DataFrame, reference: pd.DataFrame, cells: np.ndarray
+) -> None:
     """IMPACTS numbers cells in sequence, so different grids can share the same IDs."""
     if not np.isin(cells, reference.index).all():
         raise ValueError("The reference run is missing grid cells where people live")
@@ -116,7 +138,9 @@ def check_same_grid(current: pd.DataFrame, reference: pd.DataFrame, cells: np.nd
         for table in (current, reference)
     ]
     if not np.allclose(*bounds, rtol=0, atol=1):
-        raise ValueError("The reference run uses a different grid (same IDs, other locations)")
+        raise ValueError(
+            "The reference run uses a different grid (same IDs, other locations)"
+        )
 
 
 def _sha256(path: Path) -> str:
@@ -134,7 +158,9 @@ def run(settings: dict) -> Path:
         if not path.is_file():
             raise FileNotFoundError(f"SPHERE input {name} not found: {path}")
     outcomes = hia.read_outcomes(inputs["baseline_outcomes"])
-    people, summary = load_people(inputs["population"], inputs["urbansim_h5"], settings["year"])
+    people, summary = load_people(
+        inputs["population"], inputs["urbansim_h5"], settings["year"]
+    )
     current = load_concentrations(inputs["concentrations"])
     cells = people.aermod_cell_id.unique()
     if not np.isin(cells, current.index).all():
@@ -170,13 +196,18 @@ def run(settings: dict) -> Path:
         "method": "egemmell/SPHERE_R@4739de4",
         "settings": settings,
         "input_sha256": {name: _sha256(path) for name, path in inputs.items()},
-        "population": {**summary, "weights": "none, each simulated person counts as one"},
+        "population": {
+            **summary,
+            "weights": "none, each simulated person counts as one",
+        },
         "comparisons": [f"{reference}_vs_{test}" for reference, test in comparisons],
         "outcome_runs": sorted(totals.run_id.unique().tolist()),
         "outcome_runs_without_results": sorted(set(expected) - set(totals.run_id)),
         "max_pct_people_without_rate": float(totals.pct_pop_excluded.max()),
         "totals": "totals_all.csv",
     }
-    manifest_path.write_text(yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8")
+    manifest_path.write_text(
+        yaml.safe_dump(manifest, sort_keys=False), encoding="utf-8"
+    )
     logger.info("SPHERE complete: %s", manifest_path)
     return manifest_path
