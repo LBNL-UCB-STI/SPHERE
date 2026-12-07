@@ -30,7 +30,7 @@ outcome_files <- c(
   ac_tract     = "data/processed/ac_mortality_ct_tract_2020_USALEEP.csv",          # clean_ac_mortality_tract_USALEEP.R
   ac_county    = "data/processed/ac_mortality_county_2019_IHME.csv",               # clean_ac_mortality_county_IHME.R
   lcan         = "data/processed/lcan_mortality_county_2019_IHME.csv",             # clean_lcan_mortality_county_IHME.R
-  ihd          = "data/processed/ihd_mortality_county_state_2019_CDC_imputed.csv", # clean_ihd_mortality_CDC.R
+  ihd          = "data/processed/ihd_mortality_county_state_2019_CDC.csv",          # clean_ihd_mortality_CDC.R, # clean_ihd_mortality_CDC.R
   asth_prev_child   = "data/processed/child_current_asthma_state_county_2021_2022_CHIS.csv",  # clean_asthma_prevalence_CHIS.R
   alri         = "data/processed/alri_county_2019_HCAI.csv",                       # clean_alri_county_HCAI.R
   asth_inc     = "data/processed/asthma_incidence_2019_IHMEGBD.csv",               # clean_asthma_incidence_GBD.R (children + adults)
