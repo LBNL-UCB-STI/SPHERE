@@ -53,7 +53,7 @@ stopifnot("sfba_lookup must agree with ca_county_names" =
 # are built on. Persons are always assigned to BLOCKS in the prep; block groups
 # and tracts are the first 12 / 11 characters of the block GEOID. Baseline
 # outcome rates keep their own geography (tract / county / state).
-analysis_geo <- "block"
+analysis_geo <- "tract"
 stopifnot(analysis_geo %in% c("tract", "block", "block_group"))
 
 # GEOID lengths (state 06 | county 06001 | tract 06001400100 |
@@ -100,6 +100,18 @@ pop_crs         <- 4269    # home_x / home_y (NAD83 lon/lat)
 
 # Combined baseline outcomes: written by combine_baseline_outcomes.R, read by hia_person.R
 baseline_outcomes_file <- "data/processed/all_baseline_outcomes.csv"
+
+# Minimum age for outcomes whose relative risks come from adult studies.
+# Used by hia_person.R (persons below it are excluded from the run) and by
+# the app (age groups below it are not offered). Though the RR's are
+# based on ages 18+, the baseline health outcomes are only available in 5 year age groups
+# for the mortality outcomes (e.g. 15-19) We include only 18+ in the analysis, but
+# apply the 15-19 age group baseline rate to 18 and 19 year-olds,
+outcome_min_age <- c(
+  "All-cause mortality"              = 18L,
+  "Ischemic heart disease mortality" = 18L,
+  "Lung cancer mortality"            = 18L
+)
 
 # -----------------------------------------------------------------------------
 # Baseline health outcomes: race/ethnicity, sex, units, imputation
@@ -156,8 +168,14 @@ project_defaults <- list(
   hia_sources      = NULL,                # pollutant sources to analyse; NULL = every source in the manifest
   grid_crs         = 26910,               # IMPACTS grid (UTM 10N)
   pollutant_cols   = c(PM25 = "TotalPM25", NO2 = "NO2", BC = "BC"),  # output = input column
-  source_labels    = character(0)         # plot labels; file stems are used otherwise
+  source_labels    = character(0),        # plot labels; file stems are used otherwise
+  scenario_labels  = character(0)         # plot labels; scenario folder names are used otherwise
 )
+
+# Labels for plots, maps and the app, the same for every project
+# (names as in the data -> wording)
+pollutant_labels <- c(PM25 = "PM2.5", NO2 = "NO2", BC = "BC")
+outcome_labels   <- c("Current asthma prevalence (children)" = "Annual child asthma prevalence")
 
 load_project <- function(project) {
   f <- file.path(project_config_dir, paste0(project, ".R"))
