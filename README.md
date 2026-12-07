@@ -20,6 +20,7 @@ breathe-hia/
 ├── R/                          # functions only, sourced by config.R
 │   ├── geo.R                   # census geography, California county centroids / neighbours
 │   └── outcomes.R              # check_outcome(), impute_nearest(), ci_from_se()
+├── app/                        # Shiny app: shiny::runApp("app") (see app/README.md)
 ├── scripts/
 │   ├── 00_geography/           # prepare_sfba_blocks.R (boundary GeoPackage, run once)
 │   ├── 01_population/          # prepare_pop_0_17_SEER.R (ALRI denominator)
@@ -70,6 +71,27 @@ imputation), they are built from the California tract file downloaded in step
 Each script checks its output with `check_outcome()` (`R/outcomes.R`) before
 writing; `combine_baseline_outcomes.R` checks every file again and the
 combined data.
+
+## Interactive app
+
+`app/` is a Shiny app for exploring the inputs and results:
+
+- **Health outcomes at baseline:** map and table of the combined baseline health outcome
+  rates (step 3), by outcome, source, age, sex and race.
+- **Results map:** attributable burden, or the change between two scenarios,
+  from `hia_person.R` (step 5), for any project, comparison, source, outcome
+  run and pollutant.
+
+From the repo root:
+
+```r
+shiny::runApp("app")
+```
+
+Scenario and source names are shown with the `scenario_labels` and
+`source_labels` of each project file; pollutant and outcome names with
+`pollutant_labels` and `outcome_labels` in `config.R`. See
+[`app/README.md`](app/README.md) for the tabs, settings and how to add one.
 
 ## Raw inputs
 
@@ -126,7 +148,8 @@ Not in git. Place these in `data/raw/` (names as set at the top of each script):
 
 1. Put its exposure files in `data/raw/exposure_data/<project>/<scenario>/`.
 2. Copy `config/projects/port_elec.R` to `config/projects/<project>.R` and set
-   its scenarios, comparisons and sources.
+   its scenarios, comparisons, sources and labels (`scenario_labels`,
+   `source_labels`, used by the app and in plots).
 3. Run steps 4 and 5 with `<project>` as the argument.
 
 ## Conventions
