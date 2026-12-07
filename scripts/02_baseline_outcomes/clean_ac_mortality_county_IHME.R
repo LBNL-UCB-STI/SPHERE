@@ -63,7 +63,7 @@ acm <- raw |>
     mx       = val,
     mx_lower = lower,
     mx_upper = upper,
-    q_flag   = 0L
+    q_flag   = if_else(is.na(val), 3L, 0L)   # 3 = no IHME estimate (small groups)
   ) |>
   arrange(geoid, match(race_grp, race_grps), age_grp)
 
