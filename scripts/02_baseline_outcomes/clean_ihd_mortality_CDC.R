@@ -5,7 +5,9 @@
 # cells are imputed from the nearest California counties (centroid distance)
 # in the same demographic stratum.
 #
-# Sources:
+# Sources: CDC WONDER Underlying Cause of Death 1999-2020, 2019, ICD-10 I20-I25,
+# Ten-Year Age Groups, Show Suppressed and Show Zero Values on. One export per
+# row of `files` (section A); county exports cover ALL California counties.
 #   State by age:           http://wonder.cdc.gov/controller/saved/D76/D474F974
 #   County by age/sex/race: http://wonder.cdc.gov/controller/saved/D76/D476F903
 #
@@ -67,8 +69,7 @@
 # county changed between 2010 and 2019). Other California counties in the
 # WONDER county files are used as imputation neighbours only, so export the
 # county files for ALL California counties.
-# Units: deaths per person per year. "All ages" rows are used as donors and
-# removed from the output.
+# Units: deaths per person per year.
 #
 # Counts are not written to the output (CDC WONDER data use terms).
 # =============================================================================
@@ -92,16 +93,31 @@ out_file <- "data/processed/ihd_mortality_county_state_2019_CDC.csv"
 # Every cell of every file is read and imputed (all can serve as neighbours);
 # cells outside a file's role are not used in the output, so no deaths are
 # counted twice.
+#
+# Each output group needs a file for both sexes and one split by sex. A file
+# without a Sex column is read as sex "Both".
+#                       Total          Hispanic          non-Hispanic races
+#   state,  both sexes  age            age_hisp          age_race_hisp
+#   state,  by sex      age_sex        age_sex_hisp      age_sex_race (race x Hispanic origin)
+#   county, both sexes  age            age_hisp          in age_sex_race_hisp (see below)
+#   county, by sex      age_sex        age_sex_hisp      age_sex_race_hisp
+# County age_sex_race_hisp: exported as Female, Male and Both sexes separately
+# (one export was too large) and combined into one file, so it also holds the
+# both-sexes race rows. Do not also list ihd_mortality_county_2019_CDC_age_race_hisp.csv:
+# its rows would duplicate those (the duplicate-strata check stops the script).
 files <- tribble(
-  ~file,                                              ~geolevl, ~role,
-  "ihd_mortality_state_2019_CDC_age.csv",             "state",  "total",
-  "ihd_mortality_state_2019_CDC_age_sex.csv",         "state",  "total",
-  "ihd_mortality_state_2019_CDC_age_sex_race.csv",    "state",  "non_hispanic",
-  "ihd_mortality_state_2019_CDC_age_sex_hisp.csv",    "state",  "hispanic",
-  "ihd_mortality_county_2019_CDC_age.csv",            "county", "total",
-  "ihd_mortality_county_2019_CDC_age_sex.csv",        "county", "total",
-  "ihd_mortality_county_2019_CDC_age_sex_hisp.csv",   "county", "hispanic",
-  "ihd_mortality_county_2019_CDC_age_sex_race.csv",   "county", "non_hispanic"
+  ~file,                                                  ~geolevl, ~role,
+  "ihd_mortality_state_2019_CDC_age.csv",                 "state",  "total",
+  "ihd_mortality_state_2019_CDC_age_sex.csv",             "state",  "total",
+  "ihd_mortality_state_2019_CDC_age_hisp.csv",            "state",  "hispanic",
+  "ihd_mortality_state_2019_CDC_age_sex_hisp.csv",        "state",  "hispanic",
+  "ihd_mortality_state_2019_CDC_age_race_hisp.csv",       "state",  "non_hispanic",
+  "ihd_mortality_state_2019_CDC_age_sex_race.csv",        "state",  "non_hispanic",
+  "ihd_mortality_county_2019_CDC_age.csv",                "county", "total",
+  "ihd_mortality_county_2019_CDC_age_sex.csv",            "county", "total",
+  "ihd_mortality_county_2019_CDC_age_hisp.csv",           "county", "hispanic",
+  "ihd_mortality_county_2019_CDC_age_sex_hisp.csv",       "county", "hispanic",
+  "ihd_mortality_county_2019_CDC_age_sex_race_hisp.csv",  "county", "non_hispanic"
 )
 stopifnot("files$role must be total, hispanic or non_hispanic" =
             all(files$role %in% c("total", "hispanic", "non_hispanic")))
@@ -498,6 +514,16 @@ ihd_out |>
   count(geolevl, sex_grp, race_grp = factor(race_grp, levels = race_grps)) |>
   pivot_wider(names_from = race_grp, values_from = n, values_fill = 0) |>
   print(n = Inf)
+
+# Every geography x sex should have all six groups, each with one row per age
+# group (11) per area; a 0 here means a file is missing from `files`
+gaps <- ihd_out |>
+  count(geolevl, sex_grp, race_grp) |>
+  complete(nesting(geolevl, sex_grp), race_grp = race_grps, fill = list(n = 0L)) |>
+  filter(n == 0)
+if (nrow(gaps) > 0)
+  warning("No rows for: ", paste(gaps$geolevl, gaps$sex_grp, gaps$race_grp, sep = " / ", collapse = "; "),
+          call. = FALSE)
 
 write_csv(ihd_out, out_file)
 
